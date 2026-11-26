@@ -62,6 +62,23 @@ const googleLogin = async (req, res, next) => {
   }
 };
 
+const linkGoogleAccount = async (req, res, next) => {
+  try {
+    const result = await authService.linkGoogleAccount(
+      req.body,
+      req.user.userId,
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Google account linked successfully",
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Refresh access token
 const refresh = async (req, res, next) => {
   try {
@@ -134,4 +151,5 @@ module.exports = {
   forgotPassword,
   resetPassword,
   googleLogin,
+  linkGoogleAccount,
 };

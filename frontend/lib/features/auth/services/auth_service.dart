@@ -130,6 +130,36 @@ class AuthService {
     }
   }
 
+  // Link a Google account to the currently logged-in DocNoc account.
+  static Future<Map<String, dynamic>> linkGoogleAccount() async {
+    try {
+      // Initialize Google Sign-In if it has not already been initialized.
+      await _initializeGoogleSignIn();
+
+      // Ask the user to authenticate with their Google account.
+      final GoogleSignInAccount account = await GoogleSignIn.instance
+          .authenticate();
+
+      // Obtain the Google ID token.
+      final String? idToken = account.authentication.idToken;
+
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception('Google did not provide an ID token.');
+      }
+
+      // Send the Google ID token to the authenticated backend endpoint.
+      // ApiClient automatically attaches the existing DocNoc access token.
+      final response = await ApiClient.dio.post(
+        '/auth/google/link',
+        data: {'idToken': idToken},
+      );
+
+      return Map<String, dynamic>.from(response.data);
+    } on DioException catch (error) {
+      throw Exception(_extractErrorMessage(error));
+    }
+  }
+
   static Future<void> logout() async {
     final tokenStorage = TokenStorage();
 

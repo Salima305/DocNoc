@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 
 import 'package:go_router/go_router.dart';
-import 'package:dio/dio.dart';
 
 import '../services/auth_service.dart';
 import '../../../core/network/token_storage.dart';
 
-import 'package:go_router/go_router.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -103,6 +102,21 @@ class _LoginScreenState extends State<LoginScreen> {
           await tokenStorage.clearSession();
           throw Exception('Unsupported account role.');
       }
+    } on GoogleSignInException catch (e) {
+      if (!mounted) return;
+
+      // User cancelled Google account selection.
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to sign in with Google. Please try again.'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
 
@@ -122,6 +136,10 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  bool _isCompactScreen(BuildContext context) {
+    return MediaQuery.sizeOf(context).height < 850;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -134,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
               Container(
                 width: double.infinity,
-                height: 260,
+                height: _isCompactScreen(context) ? 200 : 240,
                 decoration: BoxDecoration(
                   borderRadius: const BorderRadius.only(
                     bottomLeft: Radius.circular(40),
@@ -143,7 +161,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   image: const DecorationImage(
                     image: AssetImage('assets/images/doctor_hero.png'),
                     fit: BoxFit.cover,
-                    alignment: Alignment.center,
+                    alignment: Alignment.topCenter,
                   ),
                   gradient: const LinearGradient(
                     colors: [Color(0xFF1565C0), Color(0xFF42A5F5)],
@@ -198,16 +216,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ),
 
-                          // const SizedBox(height: 8),
-
-                          // const Text(
-                          //   'Your Care. Your Doctor. Your Time.',
-                          //   style: TextStyle(
-                          //     fontSize: 16,
-                          //     fontWeight: FontWeight.w600,
-                          //     color: Colors.white,
-                          //   ),
-                          // ),
                           const SizedBox(height: 6),
 
                           const Text(
@@ -223,9 +231,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
               // Login form
               Padding(
-                padding: const EdgeInsets.symmetric(
+                padding: EdgeInsets.symmetric(
                   horizontal: 20,
-                  vertical: 14,
+                  vertical: _isCompactScreen(context) ? 8 : 12,
                 ),
                 child: Form(
                   key: _formKey,
@@ -265,7 +273,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           fillColor: const Color(0xFFF1F5F9),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 18,
-                            vertical: 18,
+                            vertical: 12,
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -333,7 +341,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           fillColor: const Color(0xFFF1F5F9),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 18,
-                            vertical: 18,
+                            vertical: 12,
                           ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -377,237 +385,227 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       SizedBox(
                         width: double.infinity,
-                        height: 46,
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: 54,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF1565C0), Color(0xFF0284C7)],
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF1565C0)
-                                      .withValues(alpha: 0.25),
-                                  blurRadius: 14,
-                                  offset: const Offset(0, 6),
-                                ),
-                              ],
+                        height: _isCompactScreen(context) ? 44 : 50,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF1565C0), Color(0xFF0284C7)],
                             ),
-                            child: ElevatedButton(
-                              onPressed: _isLoading
-                                  ? null
-                                  : () async {
-                                      if (!_formKey.currentState!.validate()) {
-                                        return;
-                                      }
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF1565C0)
+                                    .withValues(alpha: 0.25),
+                                blurRadius: 14,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
+                          ),
+                          child: ElevatedButton(
+                            onPressed: _isLoading
+                                ? null
+                                : () async {
+                                    if (!_formKey.currentState!.validate()) {
+                                      return;
+                                    }
 
-                                      setState(() {
-                                        _isLoading = true;
-                                      });
+                                    setState(() {
+                                      _isLoading = true;
+                                    });
 
-                                      try {
-                                        // 1. Send login request to the backend
-                                        final response =
-                                            await AuthService.login(
-                                              email: _emailController.text
-                                                  .trim(),
-                                              password:
-                                                  _passwordController.text,
+                                    try {
+                                      // 1. Send login request to the backend
+                                      final response = await AuthService.login(
+                                        email: _emailController.text.trim(),
+                                        password: _passwordController.text,
+                                      );
+
+                                      // 2. Extract the response data
+                                      final data = Map<String, dynamic>.from(
+                                        response['data'],
+                                      );
+
+                                      // 3. Extract access token and user information
+                                      final token =
+                                          data['accessToken'] as String;
+                                      final refreshToken =
+                                          data['refreshToken'] as String;
+
+                                      final user = Map<String, dynamic>.from(
+                                        data['user'],
+                                      );
+
+                                      // 4. Extract role and username
+                                      final role = (user['role'] as String)
+                                          .toLowerCase();
+
+                                      final userName =
+                                          (user['name'] as String?)?.trim() ??
+                                          '';
+
+                                      final tokenStorage = TokenStorage();
+
+                                      await tokenStorage.saveToken(token);
+                                      await tokenStorage.saveRole(role);
+                                      await tokenStorage.saveName(userName);
+                                      await tokenStorage.saveRefreshToken(
+                                        refreshToken,
+                                      );
+
+                                      if (role == 'doctor') {
+                                        final verificationStatus =
+                                            user['verificationStatus']
+                                                ?.toString();
+
+                                        final rejectionReason =
+                                            user['rejectionReason']?.toString();
+
+                                        if (verificationStatus == null ||
+                                            ![
+                                              'Pending',
+                                              'Approved',
+                                              'Rejected',
+                                            ].contains(verificationStatus)) {
+                                          await tokenStorage.clearSession();
+
+                                          if (!mounted) return;
+
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Unable to verify your doctor account status. Please try again.',
+                                                  ),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
+                                          return;
+                                        }
+
+                                        await tokenStorage
+                                            .saveVerificationStatus(
+                                              verificationStatus,
                                             );
-
-                                        // 2. Extract the response data
-                                        final data = Map<String, dynamic>.from(
-                                          response['data'],
+                                        await tokenStorage.saveRejectionReason(
+                                          rejectionReason,
                                         );
-
-                                        // 3. Extract access token and user information
-                                        final token =
-                                            data['accessToken'] as String;
-                                        final refreshToken =
-                                            data['refreshToken'] as String;
-
-                                        final user = Map<String, dynamic>.from(
-                                          data['user'],
-                                        );
-
-                                        // 4. Extract role and username
-                                        final role = (user['role'] as String)
-                                            .toLowerCase();
-
-                                        final userName =
-                                            (user['name'] as String?)?.trim() ??
-                                            '';
-
-                                        final tokenStorage = TokenStorage();
-
-                                        await tokenStorage.saveToken(token);
-                                        await tokenStorage.saveRole(role);
-                                        await tokenStorage.saveName(userName);
-                                        await tokenStorage.saveRefreshToken(
-                                          refreshToken,
-                                        );
-
-                                        if (role == 'doctor') {
-                                          final verificationStatus =
-                                              user['verificationStatus']
-                                                  ?.toString();
-
-                                          final rejectionReason =
-                                              user['rejectionReason']
-                                                  ?.toString();
-
-                                          if (verificationStatus == null ||
-                                              ![
-                                                'Pending',
-                                                'Approved',
-                                                'Rejected',
-                                              ].contains(verificationStatus)) {
-                                            await tokenStorage.clearSession();
-
-                                            if (!mounted) return;
-
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Unable to verify your doctor account status. Please try again.',
-                                                    ),
-                                                    backgroundColor: Colors.red,
-                                                  ),
-                                                );
-                                            return;
-                                          }
-
-                                          await tokenStorage
-                                              .saveVerificationStatus(
-                                                verificationStatus,
-                                              );
-                                          await tokenStorage
-                                              .saveRejectionReason(
-                                                rejectionReason,
-                                              );
-                                        }
-
-                                        if (!mounted) return;
-
-                                        switch (role) {
-                                          case 'patient':
-                                            context.go('/patient-dashboard');
-                                            break;
-
-                                          case 'doctor':
-                                            final verificationStatus =
-                                                await tokenStorage
-                                                    .getVerificationStatus();
-
-                                            switch (verificationStatus) {
-                                              case 'Approved':
-                                                context.go('/doctor-dashboard');
-                                                break;
-
-                                              case 'Pending':
-                                                context.go('/doctor-pending');
-                                                break;
-
-                                              case 'Rejected':
-                                                context.go('/doctor-rejected');
-                                                break;
-
-                                              default:
-                                                await tokenStorage
-                                                    .clearSession();
-                                                if (!mounted) return;
-
-                                                ScaffoldMessenger.of(
-                                                  context,
-                                                ).showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Invalid doctor verification status.',
-                                                    ),
-                                                    backgroundColor: Colors.red,
-                                                  ),
-                                                );
-                                            }
-                                            break;
-
-                                          case 'admin':
-                                            context.go('/admin-dashboard');
-                                            break;
-
-                                          default:
-                                            await tokenStorage.clearSession();
-
-                                            if (!mounted) return;
-
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Your account role is not supported.',
-                                                    ),
-                                                    backgroundColor: Colors.red,
-                                                  ),
-                                                );
-                                        }
-                                      } catch (e) {
-                                        if (!mounted) return;
-
-                                        final message = e
-                                            .toString()
-                                            .replaceFirst('Exception: ', '');
-
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(message),
-                                            backgroundColor: Colors.red,
-                                            behavior: SnackBarBehavior.floating,
-                                            duration: const Duration(
-                                              seconds: 4,
-                                            ),
-                                          ),
-                                        );
-                                      } finally {
-                                        if (mounted) {
-                                          setState(() {
-                                            _isLoading = false;
-                                          });
-                                        }
                                       }
-                                    },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                shadowColor: Colors.transparent,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
+
+                                      if (!mounted) return;
+
+                                      switch (role) {
+                                        case 'patient':
+                                          context.go('/patient-dashboard');
+                                          break;
+
+                                        case 'doctor':
+                                          final verificationStatus =
+                                              await tokenStorage
+                                                  .getVerificationStatus();
+
+                                          switch (verificationStatus) {
+                                            case 'Approved':
+                                              context.go('/doctor-dashboard');
+                                              break;
+
+                                            case 'Pending':
+                                              context.go('/doctor-pending');
+                                              break;
+
+                                            case 'Rejected':
+                                              context.go('/doctor-rejected');
+                                              break;
+
+                                            default:
+                                              await tokenStorage.clearSession();
+                                              if (!mounted) return;
+
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Invalid doctor verification status.',
+                                                  ),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
+                                          }
+                                          break;
+
+                                        case 'admin':
+                                          context.go('/admin-dashboard');
+                                          break;
+
+                                        default:
+                                          await tokenStorage.clearSession();
+
+                                          if (!mounted) return;
+
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Your account role is not supported.',
+                                                  ),
+                                                  backgroundColor: Colors.red,
+                                                ),
+                                              );
+                                      }
+                                    } catch (e) {
+                                      if (!mounted) return;
+
+                                      final message = e.toString().replaceFirst(
+                                        'Exception: ',
+                                        '',
+                                      );
+
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(message),
+                                          backgroundColor: Colors.red,
+                                          behavior: SnackBarBehavior.floating,
+                                          duration: const Duration(seconds: 4),
+                                        ),
+                                      );
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() {
+                                          _isLoading = false;
+                                        });
+                                      }
+                                    }
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.transparent,
+                              shadowColor: Colors.transparent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 22,
-                                      width: 22,
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Text(
-                                      'Sign In',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                      ),
-                                    ),
                             ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text(
+                                    'Sign In',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
                           ),
                         ),
                       ),
+
                       const SizedBox(height: 16),
                       SizedBox(
                         width: double.infinity,
@@ -645,10 +643,10 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      // const SizedBox(height: 20),
 
-                      const SizedBox(height: 24),
-
+                      // const SizedBox(height: 24),
+                      const SizedBox(height: 12),
                       const Center(
                         child: Text(
                           'New to Doctor Appointment?',

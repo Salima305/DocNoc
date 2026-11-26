@@ -2,6 +2,7 @@ const express = require("express");
 
 const authController = require("../controllers/authController");
 const validate = require("../middleware/validateMiddleware");
+const { authenticate } = require("../middleware/authMiddleware");
 
 const {
   patientRegistrationSchema,
@@ -29,6 +30,13 @@ router.post(
 );
 
 router.post("/google", validate(googleLoginSchema), authController.googleLogin);
+
+router.post(
+  "/google/link",
+  authenticate,
+  validate(googleLoginSchema),
+  authController.linkGoogleAccount,
+);
 
 // Login
 router.post("/login", validate(loginSchema), authController.login);

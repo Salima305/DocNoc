@@ -264,27 +264,87 @@ const googleLogin = async ({ idToken }) => {
   let user = await User.findOne({ googleId });
 
   // Existing Google account
+  if (user && user.email.toLowerCase().trim() !== normalizedEmail) {
+    const error = new Error(
+      "Google account email does not match the linked DocNoc account",
+    );
+    error.statusCode = 403;
+    throw error;
+  }
+
   if (!user) {
     const existingEmailUser = await User.findOne({
       email: normalizedEmail,
     });
 
-    // Never silently link an existing password account.
     if (existingEmailUser) {
-      const error = new Error(
-        "An account already exists with this email. Please sign in using your existing login method.",
-      );
-      error.statusCode = 409;
-      throw error;
-    }
+      // Do not link Google to a blocked account.
+      if (existingEmailUser.accountStatus !== "Active") {
+        const error = new Error("Account is blocked");
+        error.statusCode = 403;
+        throw error;
+      }
 
-    user = await User.create({
-      name: payload.name || normalizedEmail.split("@")[0],
-      email: normalizedEmail,
-      googleId,
-      role: "Patient",
-      emailVerified: true,
-    });
+      // Do not replace a different Google account already linked.
+      if (
+        existingEmailUser.googleId &&
+        existingEmailUser.googleId !== googleId
+      ) {
+        const error = new Error(
+          "A different Google account is already linked to this email",
+        );
+        error.statusCode = 409;
+        throw error;
+      }
+
+      // Link Google to the existing DocNoc account.
+      try {
+        user = await User.findOneAndUpdate(
+          {
+            _id: existingEmailUser._id,
+            $or: [
+              { googleId: { $exists: false } },
+              { googleId: null },
+              { googleId },
+            ],
+          },
+          {
+            $set: { googleId },
+          },
+          {
+            new: true,
+            runValidators: true,
+          },
+        );
+
+        if (!user) {
+          const error = new Error(
+            "Unable to link Google account. Please try again",
+          );
+          error.statusCode = 409;
+          throw error;
+        }
+      } catch (updateError) {
+        if (updateError.code === 11000) {
+          const error = new Error(
+            "This Google account is already linked to another DocNoc account",
+          );
+          error.statusCode = 409;
+          throw error;
+        }
+
+        throw updateError;
+      }
+    } else {
+      // No existing account: create a new Patient account.
+      user = await User.create({
+        name: payload.name || normalizedEmail.split("@")[0],
+        email: normalizedEmail,
+        googleId,
+        role: "Patient",
+        emailVerified: true,
+      });
+    }
   }
 
   if (user.accountStatus !== "Active") {
@@ -302,6 +362,140 @@ const googleLogin = async ({ idToken }) => {
   }
 
   return createAuthSession(user, doctorProfile);
+};
+
+// Link Google account to an existing authenticated DocNoc account
+const linkGoogleAccount = async ({ idToken }, authenticatedUserId) => {
+  if (!idToken) {
+    const error = new Error("Google ID token is required");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (!process.env.GOOGLE_CLIENT_ID) {
+    const error = new Error("Google authentication is not configured");
+    error.statusCode = 500;
+    throw error;
+  }
+
+  // Verify the Google ID token.
+  let ticket;
+
+  try {
+    ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+  } catch (verificationError) {
+    const error = new Error("Invalid Google ID token");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const payload = ticket.getPayload();
+
+  if (
+    !payload ||
+    !payload.sub ||
+    !payload.email ||
+    payload.email_verified !== true
+  ) {
+    const error = new Error("Google account email is not verified");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const googleId = payload.sub;
+  const normalizedEmail = payload.email.toLowerCase().trim();
+
+  // Find the currently authenticated DocNoc user.
+  const user = await User.findById(authenticatedUserId);
+
+  if (!user) {
+    const error = new Error("User account not found");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (user.accountStatus !== "Active") {
+    const error = new Error("Account is blocked");
+    error.statusCode = 403;
+    throw error;
+  }
+
+  // Google email must match the authenticated DocNoc account.
+  if (user.email.toLowerCase().trim() !== normalizedEmail) {
+    const error = new Error(
+      "Google email must match your DocNoc account email",
+    );
+    error.statusCode = 403;
+    throw error;
+  }
+
+  // Do not replace a different Google account already linked.
+  if (user.googleId && user.googleId !== googleId) {
+    const error = new Error("A different Google account is already linked");
+    error.statusCode = 409;
+    throw error;
+  }
+
+  // Prevent linking a Google identity belonging to another user.
+  const existingGoogleUser = await User.findOne({ googleId });
+
+  if (
+    existingGoogleUser &&
+    existingGoogleUser._id.toString() !== user._id.toString()
+  ) {
+    const error = new Error(
+      "This Google account is already linked to another DocNoc account",
+    );
+    error.statusCode = 409;
+    throw error;
+  }
+
+  try {
+    // Atomic update: also protects against concurrent linking attempts.
+    const linkedUser = await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        $or: [
+          { googleId: { $exists: false } },
+          { googleId: null },
+          { googleId },
+        ],
+      },
+      {
+        $set: { googleId },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+
+    if (!linkedUser) {
+      const error = new Error(
+        "Unable to link Google account. Please try again",
+      );
+      error.statusCode = 409;
+      throw error;
+    }
+
+    return {
+      message: "Google account linked successfully",
+    };
+  } catch (updateError) {
+    // Handle MongoDB unique-index conflicts.
+    if (updateError.code === 11000) {
+      const error = new Error(
+        "This Google account is already linked to another DocNoc account",
+      );
+      error.statusCode = 409;
+      throw error;
+    }
+
+    throw updateError;
+  }
 };
 
 const refreshAccessToken = async (rawRefreshToken) => {
@@ -400,4 +594,5 @@ module.exports = {
   refreshAccessToken,
   logoutUser,
   googleLogin,
+  linkGoogleAccount,
 };

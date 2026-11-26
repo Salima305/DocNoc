@@ -8,6 +8,10 @@ class ApiClient {
   ApiClient._();
 
   static String get baseUrl {
+    if (const bool.fromEnvironment('dart.vm.product')) {
+      return 'https://doctor-appointment-mvp.onrender.com/api';
+    }
+
     if (Platform.isAndroid) {
       return 'http://10.0.2.2:5000/api';
     }
