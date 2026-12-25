@@ -7,16 +7,19 @@ This is an MVP, with a Flutter app and a Node.js API.
 ## Features
 
 **Patients**
+
 - Register, browse approved doctors and see their available slots
 - Book a slot and pay with Razorpay
 - View appointments and prescriptions, and write reviews
 
 **Doctors**
+
 - Register and wait for admin approval
 - Set a weekly schedule and manage appointments
 - Write prescriptions and read reviews
 
 **Admin**
+
 - Approve or reject doctors
 - Manage specialties
 - Review and process refunds
@@ -34,13 +37,13 @@ A background job releases expired reservations every 30 seconds, and a unique in
 
 ## Tech stack
 
-| Part | Tools |
-|---|---|
-| App | Flutter, Riverpod, GoRouter, Dio |
-| Backend | Node.js, Express, Zod, Nodemailer |
-| Database | MongoDB with Mongoose |
-| Payments | Razorpay |
-| Auth | JWT with refresh tokens, bcrypt, Google sign-in |
+| Part     | Tools                                           |
+| -------- | ----------------------------------------------- |
+| App      | Flutter, Riverpod, GoRouter, Dio                |
+| Backend  | Node.js, Express, Zod, Nodemailer               |
+| Database | MongoDB with Mongoose                           |
+| Payments | Razorpay                                        |
+| Auth     | JWT with refresh tokens, bcrypt, Google sign-in |
 
 ## Run locally
 
@@ -73,16 +76,20 @@ A debug build looks for the API on port 5000 of your computer. This works for th
 
 ## Environment variables
 
-| Name | What it is |
-|---|---|
-| `PORT` | API port, 5000 by default |
-| `MONGODB_URI` | MongoDB connection string |
-| `JWT_ACCESS_SECRET` | Long random text used to sign logins |
-| `GOOGLE_CLIENT_ID` | Google sign-in |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Razorpay test keys |
-| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Account that sends password reset codes |
-| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used only by the admin seed script |
+| Name                                          | What it is                              |
+| --------------------------------------------- | --------------------------------------- |
+| `PORT`                                        | API port, 5000 by default               |
+| `MONGODB_URI`                                 | MongoDB connection string               |
+| `JWT_ACCESS_SECRET`                           | Long random text used to sign logins    |
+| `GOOGLE_CLIENT_ID`                            | Google sign-in                          |
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`      | Razorpay test keys                      |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD`            | Account that sends password reset codes |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Used only by the admin seed script      |
 
 ## Documentation
 
 Product and design notes are in [docs/](docs), including the [architecture](docs/05-architecture.md) and the [scheduling design](docs/04-scheduling-design.md).
+
+## A problem I solved: payments that arrive too late
+
+A slot is held for 7 minutes while the patient pays. If the payment comes in after that, the slot may already belong to someone else. The API checks the reservation again before confirming, and marks a late payment for a refund instead of booking the slot.
